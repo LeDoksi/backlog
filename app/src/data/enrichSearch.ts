@@ -13,8 +13,10 @@ export interface Hit extends Enrich.Candidate {
   label?: string;
   /** Every part of the franchise, ready for the new title. */
   parts?: FreshPart[];
-  /** `shiki:<id>` of every franchise entry, for «Уже в бэклоге». */
+  /** `shiki:<id>` of every entry in this branch, for «Уже в бэклоге». */
   refs?: string[];
+  /** Source ids from alternate branches, even if an old checklist mixed them in. */
+  excludedIds?: number[];
 }
 export type SearchResult = { ok: true; hits: Hit[] } | { ok: false; reason: 'no-fetch' | 'no-key' };
 
@@ -85,7 +87,10 @@ async function groupByFranchise(fetchFn: FetchLike, hits: Hit[]): Promise<Hit[]>
     const cached = franchiseCache.has(id);
     const f = cached || calls < MAX_FRANCHISE_CALLS ? await franchiseOf(fetchFn, id, !cached && calls++ > 0) : null;
     const parts = f ? partsFromFranchise(f, new Date()) : [];
-    if (!f || f.nodes.length < 2 || isLoneWork(parts)) { rows.push(hit); continue; }
+    if (!f || f.nodes.length < 2 || isLoneWork(parts)) {
+      rows.push(f?.excludedIds ? { ...hit, excludedIds: f.excludedIds } : hit);
+      continue;
+    }
     const ids = new Set(f.nodes.map((n) => n.id));
     const root = f.nodes.find((n) => n.id === f.rootId)!;
     const rootHit = [hit, ...pool].find((h) => Number(h.id) === root.id);
@@ -99,7 +104,8 @@ async function groupByFranchise(fetchFn: FetchLike, hits: Hit[]): Promise<Hit[]>
       kind: 'franchise',
       label: franchiseLabel(f),
       parts,
-      refs: [...ids].map((n) => `shiki:${n}`)
+      refs: [...ids].map((n) => `shiki:${n}`),
+      excludedIds: f.excludedIds
     });
   }
   return rows;
@@ -118,7 +124,10 @@ export function alreadyOnBoard(hit: Hit, titles: { source?: string | null; sourc
     if (game && t.category === 'game' && t.source !== hit.provider
       && [t.title, t.originalTitle].some((n) => !!n && Enrich.sameName(n, hit.title))) return true;
     if (!refs.size) return false;
-    if (t.source === 'shikimori' && t.sourceId && refs.has(`shiki:${t.sourceId}`)) return true;
+    if (t.source === 'shikimori' && t.sourceId) {
+      if (refs.has(`shiki:${t.sourceId}`)) return true;
+      if (hit.excludedIds?.includes(Number(t.sourceId))) return false;
+    }
     return (t.parts ?? []).some((p) => !!p?.ref && refs.has(p.ref));
   });
 }

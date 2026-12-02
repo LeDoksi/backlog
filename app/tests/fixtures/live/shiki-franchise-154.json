@@ -1,0 +1,23 @@
+{
+  "current_id": 154,
+  "nodes": [
+    { "id": 51673, "name": "Шаман Кинг: Цветы", "kind": "TV Сериал", "year": 2024, "date": 1704834000 },
+    { "id": 49708, "name": "Шаман Кинг (2021): Мини-аниме", "kind": "ONA", "year": 2021, "date": 1627851600 },
+    { "id": 42205, "name": "Шаман Кинг (2021)", "kind": "TV Сериал", "year": 2021, "date": 1617224400 },
+    { "id": 52009, "name": "Рука Бога Q", "kind": "OVA", "year": 2012, "date": 1344024000 },
+    { "id": 3861, "name": "Шаман Кинг: Спецвыпуски", "kind": "Спецвыпуск", "year": 2002, "date": 1009918800 },
+    { "id": 154, "name": "Шаман Кинг", "kind": "TV Сериал", "year": 2001, "date": 994190400 }
+  ],
+  "links": [
+    { "source_id": 154, "target_id": 3861, "relation": "summary" },
+    { "source_id": 154, "target_id": 42205, "relation": "alternative_version" },
+    { "source_id": 3861, "target_id": 154, "relation": "parent_story" },
+    { "source_id": 42205, "target_id": 154, "relation": "alternative_version" },
+    { "source_id": 42205, "target_id": 49708, "relation": "other" },
+    { "source_id": 42205, "target_id": 51673, "relation": "sequel" },
+    { "source_id": 49708, "target_id": 42205, "relation": "other" },
+    { "source_id": 51673, "target_id": 42205, "relation": "prequel" },
+    { "source_id": 51673, "target_id": 52009, "relation": "spin_off" },
+    { "source_id": 52009, "target_id": 51673, "relation": "spin_off" }
+  ]
+}

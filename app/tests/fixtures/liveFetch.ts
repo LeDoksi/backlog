@@ -9,7 +9,7 @@ const dir = join(dirname(fileURLToPath(import.meta.url)), 'live');
 
 const SEARCHES: Record<string, string> = {
   'атака титанов': 'attack-on-titan', 'адский рай': 'hells-paradise', 'синяя тюрьма': 'blue-lock',
-  'этот замечательный мир': 'konosuba', 'гинтама': 'gintama'
+  'этот замечательный мир': 'konosuba', 'гинтама': 'gintama', 'шаман кинг': 'shaman-king'
 };
 
 // Shikimori answers the same graph for any entry of a franchise, so an entry
@@ -27,7 +27,12 @@ export function liveFile(url: string): string | null {
   if ((m = /^\/api\/animes\/(\d+)\/franchise$/.exec(u.pathname))) return franchiseFile(Number(m[1]));
   if ((m = /^\/api\/animes\/(\d+)\/related$/.exec(u.pathname))) return `shiki-related-${m[1]}.json`;
   if ((m = /^\/api\/animes\/(\d+)$/.exec(u.pathname))) return `shiki-anime-${m[1]}.json`;
-  if (u.pathname === '/api/animes') { const s = SEARCHES[(u.searchParams.get('search') ?? '').toLowerCase()]; return s ? `shiki-search-${s}.json` : null; }
+  if (u.pathname === '/api/animes') {
+    const ids = u.searchParams.get('ids');
+    if (ids) return `shiki-episodes-${ids.split(',').sort().join('-')}.json`;
+    const s = SEARCHES[(u.searchParams.get('search') ?? '').toLowerCase()];
+    return s ? `shiki-search-${s}.json` : null;
+  }
   return null;
 }
 

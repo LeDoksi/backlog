@@ -1,0 +1,17 @@
+{
+  "current_id": 39195,
+  "nodes": [
+    { "id": 61114, "kind": "ONA", "name": "Выдающиеся звери: Финал. Часть 2", "date": 1772830800, "year": 2026 },
+    { "id": 49469, "kind": "ONA", "name": "Выдающиеся звери: Финал", "date": 1733346000, "year": 2024 },
+    { "id": 40935, "kind": "TV Сериал", "name": "Выдающиеся звери 2", "date": 1609966800, "year": 2021 },
+    { "id": 39195, "kind": "TV Сериал", "name": "Выдающиеся звери", "date": 1570654800, "year": 2019 }
+  ],
+  "links": [
+    { "source_id": 39195, "target_id": 40935, "relation": "sequel" },
+    { "source_id": 40935, "target_id": 39195, "relation": "prequel" },
+    { "source_id": 40935, "target_id": 49469, "relation": "sequel" },
+    { "source_id": 49469, "target_id": 40935, "relation": "prequel" },
+    { "source_id": 49469, "target_id": 61114, "relation": "sequel" },
+    { "source_id": 61114, "target_id": 49469, "relation": "prequel" }
+  ]
+}

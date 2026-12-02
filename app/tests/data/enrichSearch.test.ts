@@ -14,6 +14,19 @@ async function hits(q: string, fetchFn: FetchLike = liveFetch): Promise<Hit[]> {
 }
 
 describe('anime search: one row per franchise', () => {
+  it('search separates Shaman King and its remake, even with a mixed checklist on the board', async () => {
+    const [original, remake] = await hits('шаман кинг');
+    expect(original).toMatchObject({ id: 154, year: 2001, refs: ['shiki:154', 'shiki:3861'] });
+    expect(remake).toMatchObject({ id: 42205, year: 2021, label: '2 сезона' });
+    expect(remake?.parts?.filter((p) => !p.extra).map((p) => p.ref)).toEqual(['shiki:42205', 'shiki:51673']);
+    const oldMixed = { source: 'shikimori', sourceId: '42205', parts: [{ name: 'original', ref: 'shiki:154' }] };
+    expect(alreadyOnBoard(original!, [oldMixed])).toBe(false);
+    expect(alreadyOnBoard(remake!, [oldMixed])).toBe(true);
+    const flowers = { source: 'shikimori', sourceId: '51673' };
+    expect(alreadyOnBoard(remake!, [flowers])).toBe(true);
+    expect(alreadyOnBoard(original!, [flowers])).toBe(false);
+  });
+
   it('«атака титанов» is one row: the first season, with what it holds', async () => {
     const h = await hits('атака титанов');
     expect(h).toHaveLength(1);

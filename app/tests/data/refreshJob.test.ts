@@ -25,6 +25,65 @@ function deps(rows: TitleRow[], over: Partial<RefreshDeps> = {}) {
 }
 
 describe('runDailyRefresh', () => {
+  it('moves ONA continuations into finished checklists with their original viewing dates', async () => {
+    const parts = [
+      { name: 'S1', ref: 'shiki:39195', year: 2019, released: true },
+      { name: 'S2', ref: 'shiki:40935', year: 2021, released: true },
+      { name: 'Final', ref: 'shiki:49469', year: 2024, released: true, extra: true },
+      { name: 'Final 2', ref: 'shiki:61114', year: 2026, released: true, extra: true }
+    ];
+    const ticks = ['2026-03-11', '2026-03-12', '2026-03-13', '2026-03-14'];
+    for (const watched of [4, 3]) {
+      const checked_parts = Object.fromEntries(ticks.slice(0, watched).map((date, index) => [index, date]));
+      const { d, args } = deps([row('beastars', 'anime', 'shikimori', '39195', 'done', { parts, checked_parts })]);
+      await runDailyRefresh(d);
+      const u = args().p_updates[0]!;
+      expect((u.parts as { extra?: boolean }[]).every((p) => !p.extra)).toBe(true);
+      expect(u.checked_parts).toEqual(checked_parts);
+      expect(u.status).toBe(watched === 4 ? 'done' : 'in_progress');
+    }
+  });
+
+  it('keeps the original Shaman King and its remake separate and preserves ticks on mixed lists', async () => {
+    const stamp = '2026-03-10T00:00:00Z';
+    const { d, args } = deps([
+      row('original', 'anime', 'shikimori', '154', 'queue'),
+      row('remake', 'anime', 'shikimori', '42205', 'in_progress', {
+        parts: [
+          { name: 'original', ref: 'shiki:154' },
+          { name: 'remake', ref: 'shiki:42205', extra: true },
+          { name: 'special', ref: 'shiki:3861', extra: true }
+        ],
+        checked_parts: { '1': stamp, '2': stamp }
+      }),
+      row('flowers', 'anime', 'shikimori', '51673', 'queue')
+    ]);
+    await runDailyRefresh(d);
+    expect(args().p_deletes).toEqual([{ id: 'flowers', base: { parts: null, checked_parts: {}, status: 'queue' } }]);
+    expect(args().p_updates.find((u) => u.id === 'original')?.parts).toEqual([
+      expect.objectContaining({ ref: 'shiki:154' }),
+      expect.objectContaining({ ref: 'shiki:3861', extra: true })
+    ]);
+    const remake = args().p_updates.find((u) => u.id === 'remake')!;
+    const parts = remake.parts as { ref: string; extra?: boolean }[];
+    expect(parts.map((p) => p.ref)).not.toContain('shiki:154');
+    expect(parts.filter((p) => !p.extra).map((p) => p.ref)).toEqual(['shiki:42205', 'shiki:51673']);
+    expect(remake.checked_parts).toEqual({ '0': stamp, [String(parts.findIndex((p) => p.ref === 'shiki:3861'))]: stamp });
+  });
+
+  it('a mixed list is left alone if splitting it would undo completion', async () => {
+    const { d, rpc } = deps([row('remake', 'anime', 'shikimori', '42205', 'done', {
+      parts: [
+        { name: 'original', ref: 'shiki:154' },
+        { name: 'remake', ref: 'shiki:42205', extra: true }
+      ],
+      checked_parts: { '0': '2026-03-10T00:00:00Z', '1': '2026-03-11T00:00:00Z' }
+    })]);
+    const result = await runDailyRefresh(d);
+    expect(result.changes).toEqual([]);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('a finished series without seasons gets them all, ticked, and stays finished', async () => {
     const { d, rpc, args } = deps([row('twd', 'series', 'tmdb-series', '1402', 'done', { completed_at: '2025-05-01T00:00:00Z' })]);
     const r = await runDailyRefresh(d);

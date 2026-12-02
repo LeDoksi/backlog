@@ -29,14 +29,15 @@ export function partsFromTmdb(seasons: TmdbSeason[], today: Date): FreshPart[] {
 }
 
 const released = (n: FranchiseNode, t: string) => n.year != null && !!n.date && n.date.slice(0, 10) <= t;
+const isSeason = (n: FranchiseNode) => n.kind === 'TV Сериал' || n.kind === 'ONA';
 
-/** A franchise's main story by date, then its extras by date. `season` counts the TV seasons of the main story. */
+/** A franchise's main story by date, then its extras by date. */
 export function partsFromFranchise(f: Franchise, today: Date): FreshPart[] {
   const t = day(today);
-  let tv = 0;
+  let season = 0;
   const main = f.nodes.filter((n) => n.main).map((n): FreshPart => {
     const p: FreshPart = { name: n.name, year: n.year, released: released(n, t), ref: `shiki:${n.id}` };
-    if (n.kind === 'TV Сериал') p.season = ++tv;
+    if (isSeason(n)) p.season = ++season;
     return p;
   });
   const extra = f.nodes.filter((n) => !n.main).map((n): FreshPart => ({ name: n.name, year: n.year, released: released(n, t), ref: `shiki:${n.id}`, extra: true }));
@@ -56,7 +57,7 @@ export function isLoneWork(parts: FreshPart[]): boolean {
 /** «4 сезона, 1 фильм» for a search row: main parts only. */
 export function franchiseLabel(f: Franchise): string {
   const main = f.nodes.filter((n) => n.main);
-  const seasons = main.filter((n) => n.kind === 'TV Сериал').length;
+  const seasons = main.filter(isSeason).length;
   const films = main.filter((n) => n.kind === 'Фильм').length;
   const other = main.length - seasons - films;
   return [

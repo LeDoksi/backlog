@@ -1,0 +1,7 @@
+[
+  { "id": 154, "name": "Shaman King", "russian": "Шаман Кинг", "kind": "tv", "aired_on": "2001-07-04" },
+  { "id": 42205, "name": "Shaman King (2021)", "russian": "Шаман Кинг (2021)", "kind": "tv", "aired_on": "2021-04-01" },
+  { "id": 51673, "name": "Shaman King: Flowers", "russian": "Шаман Кинг: Цветы", "kind": "tv", "aired_on": "2024-01-10" },
+  { "id": 3861, "name": "Shaman King Specials", "russian": "Шаман Кинг: Спецвыпуски", "kind": "special", "aired_on": "2002-01-02" },
+  { "id": 49708, "name": "Shaman King (2021): Funbari Onsen Hanjouki", "russian": "Шаман Кинг (2021): Мини-аниме", "kind": "ona", "aired_on": "2021-08-02" }
+]

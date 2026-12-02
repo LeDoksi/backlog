@@ -294,9 +294,9 @@ function searchShikimori(fetchFn: FetchLike, query: string, limit: number = MAX_
 // the franchise's earliest «TV Сериал»; main parts are the TV seasons, TV
 // specials and films joined to it by sequel/prequel links — that is the
 // story in order (Konosuba's film «Багровая легенда» sits between seasons 2
-// and 3, Gintama's «Финал» closes it). OVAs, ONAs and specials stay extras
-// even inside the chain (Re:Zero's «Memory Snow» is linked as a sequel, but
-// nobody counts it as a season). Clips, ads and promos are not taken at all.
+// and 3, Gintama's «Финал» closes it). A multi-episode ONA linked to that
+// main story by sequel/prequel is also a season (Beastars' two finals).
+// OVAs and one-off specials stay extras. Clips, ads and promos are omitted.
 //
 // One more way into the main story (2026-10-16, «О моём перерождении в
 // слизь»): a film with its own plot, which Shikimori hangs off one TV season
@@ -317,12 +317,67 @@ export interface FranchiseNode {
   image: string;
   main: boolean;
 }
-export interface Franchise { rootId: number; nodes: FranchiseNode[] }
+export interface Franchise { rootId: number; nodes: FranchiseNode[]; excludedIds?: number[] }
+
+interface FranchiseLink { source_id: number; target_id: number; relation: string }
 
 var NOT_WATCHABLE = ['Клип', 'Реклама', 'Проморолик'];
 var MAIN_KINDS = ['TV Сериал', 'TV Спецвыпуск', 'Фильм'];
 
-function franchiseFrom(data: any, askedId: number): Franchise | null {
+// An alternative TV adaptation starts a separate branch. Related films and
+// specials can still be extras of their own branch, including film retellings.
+function adaptationBranch(nodes: FranchiseNode[], links: FranchiseLink[], askedId: number): Set<number> | undefined {
+  const tv = new Set(nodes.filter((n) => n.kind === 'TV Сериал').map((n) => n.id));
+  const alternatives = links.filter((l) => l.relation === 'alternative_version' && tv.has(l.source_id) && tv.has(l.target_id));
+  if (!alternatives.length || !nodes.some((n) => n.id === askedId)) return undefined;
+  const cuts = new Set(alternatives);
+  const next = new Map<number, number[]>();
+  const ids = new Set(nodes.map((n) => n.id));
+  for (const link of links) {
+    const { source_id: from, target_id: to } = link;
+    if (cuts.has(link) || !ids.has(from) || !ids.has(to)) continue;
+    if (!next.has(from)) next.set(from, []);
+    if (!next.has(to)) next.set(to, []);
+    next.get(from)!.push(to);
+    next.get(to)!.push(from);
+  }
+  const branch = new Set([askedId]);
+  for (const id of branch) for (const to of next.get(id) ?? []) branch.add(to);
+  return alternatives.some((l) => branch.has(l.source_id) !== branch.has(l.target_id)) ? branch : undefined;
+}
+
+function linkedOnlineParts(mainIds: number[], next: Record<number, number[]>, eligible: Set<number>): number[] {
+  const reached = new Set(mainIds);
+  const result: number[] = [];
+  for (const id of reached) {
+    for (const to of next[id] ?? []) {
+      if (!eligible.has(to) || reached.has(to)) continue;
+      reached.add(to);
+      result.push(to);
+    }
+  }
+  return result;
+}
+
+async function onlineSeasons(fetchFn: FetchLike, candidates: number[]): Promise<Set<number> | null> {
+  const seasons = new Set<number>();
+  const pageSize = 50;
+  for (let offset = 0; offset < candidates.length; offset += pageSize) {
+    const ids = candidates.slice(offset, offset + pageSize);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const list = await shikimoriGet(fetchFn, `${SHIKIMORI_BASE}/api/animes?ids=${ids.join(',')}&limit=${ids.length}`);
+    if (!Array.isArray(list)) return null;
+    const byId = new Map(list.map((row) => [row?.id, row]));
+    for (const id of ids) {
+      const row = byId.get(id);
+      if (typeof row?.episodes !== 'number') return null;
+      if (row.episodes > 1 || row.episodes_aired > 1) seasons.add(id);
+    }
+  }
+  return seasons;
+}
+
+async function franchiseFrom(data: any, askedId: number, fetchFn: FetchLike): Promise<Franchise | null> {
   if (!data || !Array.isArray(data.nodes) || !data.nodes.length) return null;
   var nodes: FranchiseNode[] = data.nodes
     .filter(function (n: any) { return n && typeof n.id === 'number' && NOT_WATCHABLE.indexOf(n.kind) === -1; })
@@ -341,11 +396,15 @@ function franchiseFrom(data: any, askedId: number): Franchise | null {
   if (!nodes.length) return null;
   var byDate = function (a: FranchiseNode, b: FranchiseNode) { return (a.date || '9999').localeCompare(b.date || '9999') || a.id - b.id; };
   nodes.sort(byDate);
+  const links: FranchiseLink[] = Array.isArray(data.links) ? data.links.filter(Boolean) : [];
+  const branch = adaptationBranch(nodes, links, askedId);
+  const excludedIds = branch ? nodes.filter((n) => !branch.has(n.id)).map((n) => n.id) : undefined;
+  if (branch) nodes = nodes.filter((n) => branch.has(n.id));
   var tv = nodes.filter(function (n) { return n.kind === 'TV Сериал'; });
   var root = (tv[0] || nodes.filter(function (n) { return n.id === askedId; })[0] || nodes[0]) as FranchiseNode;
   var next: Record<number, number[]> = {};
-  (Array.isArray(data.links) ? data.links : []).forEach(function (l: any) {
-    if (!l || (l.relation !== 'sequel' && l.relation !== 'prequel')) return;
+  links.forEach(function (l) {
+    if (l.relation !== 'sequel' && l.relation !== 'prequel') return;
     (next[l.source_id] = next[l.source_id] || []).push(l.target_id);
     (next[l.target_id] = next[l.target_id] || []).push(l.source_id);
   });
@@ -364,19 +423,28 @@ function franchiseFrom(data: any, askedId: number): Franchise | null {
   var STORY = ['sequel', 'prequel', 'alternative_version', 'full_story', 'summary'];
   nodes.forEach(function (n) {
     if (n.main || n.kind !== 'Фильм' || !n.date || n.date > ended) return;
-    var from = (Array.isArray(data.links) ? data.links : []).filter(function (l: any) { return l && l.source_id === n.id; });
+    var from = links.filter(function (l) { return l.source_id === n.id; });
     var parents = from.filter(function (l: any) { return l.relation === 'parent_story'; });
-    var parent = parents.length === 1 ? byId[parents[0].target_id] : undefined;
+    var parent = parents.length === 1 ? byId[parents[0]!.target_id] : undefined;
     if (!parent || !parent.main || parent.kind !== 'TV Сериал') return;
     if (from.some(function (l: any) { return STORY.indexOf(l.relation) !== -1; })) return;
     n.main = true;
   });
-  return { rootId: root.id, nodes: nodes };
+  const mainIds = nodes.filter((n) => n.main).map((n) => n.id);
+  const onlineIds = new Set(nodes.filter((n) => n.kind === 'ONA').map((n) => n.id));
+  const candidates = linkedOnlineParts(mainIds, next, onlineIds);
+  if (candidates.length) {
+    const seasons = await onlineSeasons(fetchFn, candidates);
+    // A partial lookup must not demote seasons on an existing checklist.
+    if (!seasons) return null;
+    for (const id of linkedOnlineParts(mainIds, next, seasons)) byId[id]!.main = true;
+  }
+  return { rootId: root.id, nodes: nodes, excludedIds };
 }
 
 function fetchShikimoriFranchise(fetchFn: FetchLike, id: number | string): Promise<Franchise | null> {
   var url = SHIKIMORI_BASE + '/api/animes/' + id + '/franchise';
-  return shikimoriGet(fetchFn, url).then(function (d) { return franchiseFrom(d, Number(id)); });
+  return shikimoriGet(fetchFn, url).then(function (d) { return franchiseFrom(d, Number(id), fetchFn); });
 }
 
 function fetchShikimoriDetails(fetchFn: FetchLike, id: number | string): Promise<Details | null> {

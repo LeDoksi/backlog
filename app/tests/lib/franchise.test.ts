@@ -39,6 +39,28 @@ describe('TMDb seasons', () => {
 });
 
 describe('Shikimori franchise', () => {
+  it('Beastars counts both linked multi-episode ONAs in the main checklist', async () => {
+    const f = await franchise(39195);
+    const main = partsFromFranchise(f, today).filter((p) => !p.extra);
+    expect(main.map((p) => p.ref)).toEqual(['shiki:39195', 'shiki:40935', 'shiki:49469', 'shiki:61114']);
+    expect(franchiseLabel(f)).toBe('4 сезона');
+  });
+
+  it('a single-episode ONA and side stories stay extra; a missing lookup is retried', async () => {
+    const nodes = ['TV Сериал', 'ONA', 'ONA', 'ONA'].map((kind, index) => ({ id: index + 1, kind, date: index + 1 }));
+    const links = [
+      { source_id: 1, target_id: 2, relation: 'sequel' },
+      { source_id: 2, target_id: 3, relation: 'sequel' },
+      { source_id: 1, target_id: 4, relation: 'side_story' }
+    ];
+    const fetchGraph = (body: unknown) => async (url: string) => ({
+      ok: true, json: async () => url.includes('/franchise') ? { nodes, links } : body
+    });
+    const f = await fetchShikimoriFranchise(fetchGraph([{ id: 2, episodes: 1 }, { id: 3, episodes: 4 }]), 1);
+    expect(f?.nodes.filter((n) => n.main).map((n) => n.id)).toEqual([1]);
+    expect(await fetchShikimoriFranchise(fetchGraph([{ id: 2, episodes: 1 }]), 1)).toBeNull();
+  });
+
   it('Атака титанов: the story in order, the OVA and the recap films in the extras', async () => {
     const f = await franchise(16498);
     expect(f.rootId).toBe(16498);

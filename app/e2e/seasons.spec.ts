@@ -59,6 +59,29 @@ test('caught up with more announced: «Ждёт продолжения», after 
   await expect(page.locator('article')).toHaveCount(1);
 });
 
+test('the original Shaman King can be added alongside the remake', async ({ page }) => {
+  await installStub(page, {
+    signedIn: true, hasProfile: true,
+    titles: [row('shaman-king-2021', 'Шаман Кинг (2021)', 'anime', 'queue', {
+      source: 'shikimori', source_id: '42205', year: 2021
+    })]
+  });
+  await liveApis(page);
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Добавить тайтл' }).first().click();
+  const panel = page.getByRole('dialog', { name: 'Добавить тайтл' });
+  await panel.getByRole('radio', { name: 'Аниме' }).click();
+  const input = panel.getByRole('textbox', { name: 'Название' });
+  await input.fill('шаман кинг');
+  await expect(panel.getByText('Уже в бэклоге')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'Добавить «Шаман Кинг»', exact: true }).click();
+  await expect(panel.getByText('Добавлено: «Шаман Кинг»')).toBeVisible();
+  await input.fill('шаман кинг');
+  await expect(panel.getByText('Уже в бэклоге')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('article')).toHaveCount(2);
+});
+
 test('the daily refresh fills in seasons quietly on open', async ({ page }) => {
   await installStub(page, { signedIn: true, hasProfile: true, titles: [row('twd', 'Ходячие мертвецы', 'series', 'done', { source: 'tmdb-series', source_id: '1402' })] });
   await liveApis(page);
@@ -74,6 +97,32 @@ test('the daily refresh fills in seasons quietly on open', async ({ page }) => {
   await page.waitForTimeout(1500);
   const again = await page.evaluate(() => (window as unknown as { __rpcCalls?: { name: string }[] }).__rpcCalls?.filter((c) => c.name === 'apply_title_refresh').length ?? 0);
   expect(again).toBe(0);
+});
+
+test('Beastars finales move from extras into the main checklist on open', async ({ page }) => {
+  const parts = [
+    { name: 'Выдающиеся звери', ref: 'shiki:39195' },
+    { name: 'Выдающиеся звери 2', ref: 'shiki:40935' },
+    { name: 'Выдающиеся звери: Финал', ref: 'shiki:49469', extra: true },
+    { name: 'Выдающиеся звери: Финал. Часть 2', ref: 'shiki:61114', extra: true }
+  ];
+  await page.clock.setFixedTime(new Date('2026-10-14T12:00:00'));
+  await installStub(page, {
+    signedIn: true, hasProfile: true,
+    titles: [row('beastars', 'Выдающиеся звери', 'anime', 'done', { source: 'shikimori', source_id: '39195', parts })],
+    parts: [{ id: 'beastars', indices: [0, 1, 2] }]
+  });
+  await liveApis(page);
+  await page.goto('./');
+  const card = page.locator('article', { hasText: 'Выдающиеся звери' });
+  await expect(card).toContainText('3 из 4');
+  await card.getByRole('button', { name: 'Выдающиеся звери — Смотрю' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Выдающиеся звери' });
+  await expect(sheet.getByText('Просмотрено 3 из 4')).toBeVisible();
+  await expect(sheet.getByRole('checkbox', { name: /^Выдающиеся звери: Финал 2024$/ })).toBeChecked();
+  const finale = sheet.getByRole('checkbox', { name: /^Выдающиеся звери: Финал\. Часть 2 2026$/ });
+  await expect(finale).toBeVisible();
+  await expect(finale).not.toBeChecked();
 });
 
 test('on open, an OVA of a show folds into it and a film out of the extras takes its place (2026-10-16)', async ({ page }) => {

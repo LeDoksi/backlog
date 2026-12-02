@@ -74,7 +74,7 @@ export function sourceKnowsLess(current: Part[], fresh: FreshPart[]): boolean {
 export function mergeParts(
   current: Part[] | null | undefined,
   fresh: FreshPart[],
-  opts: { manual?: boolean; lineUp?: boolean; untouched?: boolean; reorder?: boolean } = {}
+  opts: { manual?: boolean; lineUp?: boolean; untouched?: boolean; reorder?: boolean; promoteExtras?: ReadonlySet<string> } = {}
 ): MergeResult {
   const cur = Array.isArray(current) ? current.filter(Boolean) : [];
   if (!fresh.length) return { parts: cur, changed: false };
@@ -115,10 +115,12 @@ export function mergeParts(
   out = out.map((p) => {
     const f = p.ref ? byRef.get(p.ref) : undefined;
     if (!f) return p;
-    // A part the provider now counts as a side piece moves to the extras;
-    // never the other way (a part appended there on purpose stays).
-    const next = opts.manual ? { ...p, released: f.released !== false }
-      : { ...p, released: f.released !== false, year: f.year ?? p.year ?? null, ...(f.extra || p.extra ? { extra: true } : {}) };
+    const next = { ...p, released: f.released !== false };
+    if (!opts.manual) {
+      next.year = f.year ?? p.year ?? null;
+      if (f.extra) next.extra = true;
+      else if (opts.promoteExtras?.has(f.ref)) delete next.extra;
+    }
     if (!sameFacts(p, next)) changed = true;
     return next;
   });
@@ -129,7 +131,7 @@ export function mergeParts(
       // A main part that turns up between parts already on the list (a film
       // linked late) goes to the extras: appended after them it would read
       // as the next thing to watch and un-finish a finished title.
-      const between = !f.extra && fresh.slice(i + 1).some((x) => !x.extra && have.has(x.ref));
+      const between = !f.extra && !opts.promoteExtras?.has(f.ref) && fresh.slice(i + 1).some((x) => !x.extra && have.has(x.ref));
       out.push(between ? { ...clean(f), extra: true } : clean(f));
       changed = true;
     });

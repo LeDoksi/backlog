@@ -41,7 +41,7 @@ const RETRY_MS = 30 * 60 * 1000;
 /** The date of a tick the refresh adds for a title finished on no known day: before every period but «за всё время». */
 const UNDATED = '1970-01-01T00:00:00.000Z';
 // The rules version is in the key: a fix to them runs again the same day.
-const key = (board: string) => `refresh:4:${board}`;
+const key = (board: string) => `refresh:6:${board}`;
 const retryKey = (board: string) => `refresh-retry:${board}`;
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -75,6 +75,8 @@ export async function runDailyRefresh(deps: RefreshDeps): Promise<RefreshResult>
     && (r.source === 'tmdb-series' || r.source === 'shikimori') && !deps.pendingIds.has(r.id));
   const fresh: Record<string, FreshPart[]> = {};
   const franchise: Record<string, { key: string; ref: string; main: boolean }> = {};
+  const excludedParts = new Map<string, Set<string>>();
+  const onlineSeasonRefs = new Map<string, Set<string>>();
   const firstTv: Record<string, string> = {};
   const franchises = new Map<number, Enrich.Franchise>();
   let skipped = 0;
@@ -97,6 +99,9 @@ export async function runDailyRefresh(deps: RefreshDeps): Promise<RefreshResult>
         f.nodes.forEach((n) => franchises.set(n.id, f!));
       }
       fresh[r.id] = partsFromFranchise(f, now);
+      if (f.excludedIds?.length) excludedParts.set(r.id, new Set(f.excludedIds.map((id) => `shiki:${id}`)));
+      const online = f.nodes.filter((n) => n.main && n.kind === 'ONA').map((n) => `shiki:${n.id}`);
+      if (online.length) onlineSeasonRefs.set(r.id, new Set(online));
       franchise[r.id] = { key: String(f.rootId), ref: `shiki:${id}`, main: !!f.nodes.find((n) => n.id === id)?.main };
       firstTv[String(f.rootId)] = `shiki:${f.rootId}`;
     }
@@ -135,12 +140,27 @@ export async function runDailyRefresh(deps: RefreshDeps): Promise<RefreshResult>
     // (Not for a side piece: an OVA's own list is not the franchise's.)
     const untouched = !checkedIndices(t.ticks).length && (t.title.status === 'queue' || t.title.status === 'unreleased')
       && !(franchise[id] && !franchise[id]!.main);
-    // A title not finished follows the provider's order (a film moving into
-    // the main story takes its place); a finished one is never un-finished.
-    const reorder = t.title.status !== 'done';
-    const m = mergeParts(t.title.parts, f, { manual: !!t.row.parts_manual, lineUp: t.row.source === 'tmdb-series', untouched, reorder });
+    // A title not finished follows the provider's order. A newly recognized
+    // ONA season can also move out of extras on a completed checklist.
+    const excluded = t.row.parts_manual ? undefined : excludedParts.get(id);
+    const mixed = excluded && have.some((p) => p?.ref && excluded.has(p.ref));
+    const kept = mixed ? have.flatMap((part, index) => {
+      if (!part) return [];
+      if (!part.ref || !excluded!.has(part.ref)) return [{ part, index }];
+      // An extra copied from another adaptation can leave only if it has no viewing history.
+      return t.ticks[String(index)] != null ? [{ part: { ...part, extra: true }, index }] : [];
+    }) : undefined;
+    const reorder = t.title.status !== 'done' || !!kept;
+    const m = mergeParts(kept?.map((x) => x.part) ?? t.title.parts, f, {
+      manual: !!t.row.parts_manual, lineUp: t.row.source === 'tmdb-series', untouched, reorder, promoteExtras: onlineSeasonRefs.get(id)
+    });
+    const from = kept ? (m.from ?? kept.map((_, i) => i)).map((i) => kept[i]?.index ?? -1) : m.from;
+    if (kept && t.title.status === 'done') {
+      const next = from ? ticksMoved(t.ticks, from) : t.ticks;
+      if (materialize({ ...t.title, parts: m.parts }, checkedIndices(next)).status !== 'done') return;
+    }
     partsAfter[id] = m.parts;
-    if (m.from) movedFrom[id] = m.from;
+    if (from) movedFrom[id] = from;
   });
 
   // A keep left without new parts would lose what the duplicates carry: no merge then.
@@ -236,6 +256,9 @@ export async function rebuildSeasons(deps: RebuildDeps): Promise<{ cols: Partial
   } else {
     const f = await Enrich.fetchShikimoriFranchise(deps.fetchFn, Number(row.source_id));
     if (!f || !f.nodes.find((n) => n.id === Number(row.source_id))?.main) return 'none';
+    // A count-based rebuild cannot tell which adaptation a watched part meant.
+    const excluded = f.excludedIds?.map((id) => `shiki:${id}`);
+    if (excluded?.length && fromRow(row).title.parts?.some((p) => p?.ref && excluded.includes(p.ref))) return 'none';
     fresh = partsFromFranchise(f, now);
   }
   if (!fresh.length || isLoneWork(fresh)) return 'none';
