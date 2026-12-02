@@ -1,5 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
-import { matchesFilters, matchesSearch, sortTitles, isStillAiring } from '../lib/query';
+import { countGenres, genreKey, matchesFilters, matchesSearch, sortTitles, isStillAiring } from '../lib/query';
 import { isCaughtUp } from '../lib/storage';
 import type { Category, Status, Title } from '../lib/types';
 
@@ -31,6 +31,10 @@ const TABS: BoardTab[] = [...CATEGORIES, 'other'];
 const STATUSES: StatusFilter[] = ['queue', 'in_progress', 'waiting', 'done', 'unreleased'];
 const SORTS: SortKey[] = ['status', 'added', 'name', 'year'];
 
+function selectedGenres(genres: string[]): string[] {
+  return [...new Set(genres.map(genreKey).filter(Boolean))];
+}
+
 // Search is deliberately not persisted: coming back to a half-typed query
 // from yesterday reads as "my titles are gone".
 function load(): FilterState {
@@ -40,7 +44,7 @@ function load(): FilterState {
       ...DEFAULT_FILTERS,
       category: TABS.includes(raw.category) ? raw.category : 'all',
       statuses: Array.isArray(raw.statuses) ? raw.statuses.filter((s: StatusFilter) => STATUSES.includes(s)) : [],
-      genres: Array.isArray(raw.genres) ? raw.genres.filter((g: unknown) => typeof g === 'string') : [],
+      genres: Array.isArray(raw.genres) ? selectedGenres(raw.genres.filter((g: unknown) => typeof g === 'string')) : [],
       stillAiring: raw.stillAiring === true,
       hideDone: raw.hideDone === true,
       sort: SORTS.includes(raw.sort) ? raw.sort : 'status'
@@ -64,7 +68,9 @@ export const useFilters: UseBoundStore<StoreApi<FiltersStore>> = create<FiltersS
   set(p) {
     // Genres belong to a category; carrying them across tabs would leave a
     // filter active that the new tab's genre list does not even show.
-    const patch = p.category !== undefined && p.category !== get().category && p.genres === undefined ? { ...p, genres: [] } : p;
+    const patch = { ...p };
+    if (p.genres !== undefined) patch.genres = selectedGenres(p.genres);
+    else if (p.category !== undefined && p.category !== get().category) patch.genres = [];
     set(patch);
     save({ ...get() });
   },
@@ -115,12 +121,7 @@ export function categoryCounts(titles: Title[]): Record<'all' | Category, { done
 
 /** Genres present in a category, most used first, for the genre panel. */
 export function genreCounts(titles: Title[], category: 'all' | Category): { genre: string; count: number }[] {
-  const counts = new Map<string, number>();
-  titles.forEach((t) => {
-    if (category !== 'all' && t.category !== category) return;
-    (t.genres || []).forEach((g) => counts.set(g, (counts.get(g) ?? 0) + 1));
-  });
-  return [...counts].map(([genre, count]) => ({ genre, count })).sort((a, b) => b.count - a.count || a.genre.localeCompare(b.genre, 'ru'));
+  return countGenres(category === 'all' ? titles : titles.filter((t) => t.category === category));
 }
 
 export { isStillAiring };

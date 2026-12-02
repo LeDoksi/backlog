@@ -4,7 +4,10 @@ select plan(17);
 \ir support/social_fixture.sql
 update public.workspaces set visibility = 'friends' where id in ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b6');
 -- Me and friend: the same five finished titles, the same genres, one shared want.
-select pg_temp.put(b, 't' || i || '-2000', 'done', false, 'tmdb-movie', i::text, 'movie', '["драма","фэнтези"]')
+select pg_temp.put(b, 't' || i || '-2000', 'done', false, 'tmdb-movie', i::text, 'movie',
+  case when b = '00000000-0000-0000-0000-0000000000b1' then '["драма","фэнтези"]'::jsonb
+       when i = 1 then '[" Драма ","ФЭНТЕЗИ","драма"]'::jsonb
+       else '["Драма","Фэнтези"]'::jsonb end)
 from unnest(array['00000000-0000-0000-0000-0000000000b1'::uuid, '00000000-0000-0000-0000-0000000000b2']) b, generate_series(1, 5) i;
 select pg_temp.put(b, 'want-2024', 'queue', false, 'tmdb-movie', '99')
 from unnest(array['00000000-0000-0000-0000-0000000000b1'::uuid, '00000000-0000-0000-0000-0000000000b2']) b;

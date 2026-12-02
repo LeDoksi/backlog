@@ -69,6 +69,12 @@ describe('periodStats', () => {
   const list = [movie('a', at(8, 1), ['драма']), movie('b', at(8, 15)), movie('c', at(7)), movie('d', at(2)), movie('old', null), show];
   const run = (p: 'month' | 'year' | 'all') => periodStats(list, (id) => ticks[id] ?? {}, p, now);
 
+  it.each(['month', 'year', 'all'] as const)('combines genre spellings once per finished title in %s', (period) => {
+    const board = [movie('first', at(8), ['Драма', ' драма ']), movie('second', at(8), ['ДРАМА']),
+      { ...movie('queued', at(8), ['драма']), status: 'queue' as const }];
+    expect(periodStats(board, () => ({}), period, now).genres).toEqual([{ genre: 'Драма', count: 2 }]);
+  });
+
   it('a month counts titles finished and seasons ticked in it, and compares with the month before', () => {
     const m = run('month');
     expect(m.label).toBe('Сентябрь');

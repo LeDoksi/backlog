@@ -11,7 +11,7 @@ import { hasPartsChecklist } from '../../lib/storage';
 import { resolveCover } from '../../lib/covers';
 import { Cover } from '../../ui/Cover';
 import { synopsisText } from '../../lib/synopsis';
-import { isStillAiring } from '../../lib/query';
+import { isStillAiring, uniqueGenres } from '../../lib/query';
 import { cinemaLabel, isSearchCard, localDay } from '../../lib/release';
 import { ASSET_ROOT } from '../../config';
 import { StatusControl } from './StatusControl';
@@ -51,7 +51,7 @@ export function TitleSheet({ me }: { me?: string | null }) {
   }
 
   const cover = title ? resolveCover(title.cover, ASSET_ROOT) : '';
-  const meta = title ? [metaLine(title), (title.genres ?? []).join(', ')].filter(Boolean).join('. ') : '';
+  const meta = title ? [metaLine(title), uniqueGenres(title.genres ?? []).join(', ')].filter(Boolean).join('. ') : '';
   const cinema = title ? cinemaLabel(title, localDay(new Date())) : null;
   // A card from search is nobody's to edit; a hand-made one its author's (or anyone's, made before authors were kept).
   const editable = !!title && !isSearchCard(title) && (!title.createdBy || title.createdBy === me);

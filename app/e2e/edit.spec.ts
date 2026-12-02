@@ -36,6 +36,24 @@ test('leaving with changes asks first, Back included', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Редактировать' })).toBeVisible();
 });
 
+test('the editor treats differently cased genre names as one', async ({ page }) => {
+  const [first] = catalogRows(1);
+  await installStub(page, { signedIn: true, hasProfile: true, titles: [{ ...first, genres: ['Драма', 'драма'] }] });
+  await page.goto('./');
+  await page.locator('article > button').first().click();
+  await page.getByRole('button', { name: 'Редактировать' }).click();
+  const form = page.getByRole('dialog', { name: 'Редактирование' });
+  const drama = form.getByRole('button', { name: /Убрать жанр драма/i });
+  await expect(drama).toHaveCount(1);
+  await form.getByRole('button', { name: '+ жанр' }).click();
+  const genre = form.getByRole('textbox', { name: 'Новый жанр' });
+  await genre.fill('  ДРАМА  ');
+  await genre.press('Enter');
+  await expect(drama).toHaveCount(1);
+  await drama.click();
+  await expect(drama).toHaveCount(0);
+});
+
 test('switching to Кино hides the parts editor', async ({ page }) => {
   await installStub(page, { signedIn: true, hasProfile: true, titles: catalogRows() });
   await page.goto('./');

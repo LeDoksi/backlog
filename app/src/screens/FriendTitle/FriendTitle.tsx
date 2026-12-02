@@ -14,6 +14,7 @@ import type { Category } from '../../lib/types';
 import { PartsChecklist } from '../TitleSheet/PartsChecklist';
 import { CopyButtons } from '../FriendProfile/CopyFromFriend';
 import { canonicalGenres, canonicalPlatforms } from '../../lib/gameNames';
+import { uniqueGenres } from '../../lib/query';
 import { Synopsis } from '../TitleSheet/TitleSheet';
 import t from '../TitleSheet/TitleSheet.module.css';
 import s from './FriendTitle.module.css';
@@ -43,7 +44,8 @@ export function FriendTitle() {
   // «Открыть мой» only opens a title on the board in front of me.
   const mineHere = useTitles((t) => !!d?.mine_id && t.titles.some((x) => x.id === d.mine_id));
   const cover = resolveCover(d?.cover ?? undefined, ASSET_ROOT);
-  const meta = d ? [[CATEGORY_LABEL[d.category as Category], d.year].filter(Boolean).join(', '), (d.category === 'game' ? canonicalGenres(d.genres ?? []) : d.genres ?? []).join(', ')].filter(Boolean).join('. ') : '';
+  const genres = d?.genres ?? [];
+  const meta = d ? [[CATEGORY_LABEL[d.category as Category], d.year].filter(Boolean).join(', '), uniqueGenres(d.category === 'game' ? canonicalGenres(genres) : genres).join(', ')].filter(Boolean).join('. ') : '';
   const parts = d && (d.category === 'series' || d.category === 'anime') && Array.isArray(d.parts) && d.parts.length > 0 ? d.parts : null;
 
   return (

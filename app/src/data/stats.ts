@@ -1,4 +1,5 @@
 import { hasPartsChecklist, isCaughtUp, partsProgress } from '../lib/storage';
+import { countGenres } from '../lib/query';
 import type { Category, Title } from '../lib/types';
 
 export interface Stats {
@@ -16,13 +17,12 @@ export interface Stats {
 // a title, not a season (spec 1.6).
 export function computeStats(titles: Title[], checked: (id: string) => number[]): Stats {
   const byCategory: Stats['byCategory'] = { movie: { done: 0 }, series: { done: 0, seasons: 0 }, anime: { done: 0, seasons: 0 }, game: { done: 0 } };
-  const genreMap = new Map<string, number>();
-  let done = 0, inProgress = 0, waiting = 0;
+  const finished: Title[] = [];
+  let inProgress = 0, waiting = 0;
   titles.forEach((t) => {
     if (t.status === 'done') {
-      done += 1;
+      finished.push(t);
       byCategory[t.category].done += 1;
-      (t.genres ?? []).forEach((g) => genreMap.set(g, (genreMap.get(g) ?? 0) + 1));
     }
     if (t.status === 'in_progress') inProgress += 1;
     if (isCaughtUp(t, checked(t.id))) waiting += 1;
@@ -31,9 +31,8 @@ export function computeStats(titles: Title[], checked: (id: string) => number[])
       byCategory[t.category].seasons! += seasons;
     }
   });
-  const genres = [...genreMap].map(([genre, count]) => ({ genre, count })).sort((a, b) => b.count - a.count || a.genre.localeCompare(b.genre, 'ru'));
   const queue = titles.filter((t) => t.status === 'queue').length;
-  return { done, total: titles.length, inProgress, queue, waiting, byCategory, genres };
+  return { done: finished.length, total: titles.length, inProgress, queue, waiting, byCategory, genres: countGenres(finished) };
 }
 
 /** `n` finished titles with a real cover, drawn at random so each visit shows a new set. */
@@ -88,10 +87,8 @@ export function periodStats(titles: Title[], ticks: Ticks, period: Period, now: 
   const r = range(period, now);
   const finished = finishedIn(titles, r);
   const byCategory: Stats['byCategory'] = { movie: { done: 0 }, series: { done: 0, seasons: 0 }, anime: { done: 0, seasons: 0 }, game: { done: 0 } };
-  const genreMap = new Map<string, number>();
   finished.forEach((t) => {
     byCategory[t.category].done += 1;
-    (t.genres ?? []).forEach((g) => genreMap.set(g, (genreMap.get(g) ?? 0) + 1));
   });
   titles.forEach((t) => {
     if (t.category !== 'series' && t.category !== 'anime') return;
@@ -99,13 +96,12 @@ export function periodStats(titles: Title[], ticks: Ticks, period: Period, now: 
     if (hasPartsChecklist(t)) byCategory[t.category].seasons! += Object.entries(ticks(t.id))
       .filter(([k, d]) => /^\d+$/.test(k) && !t.parts[Number(k)]?.extra && within(d, r)).length;
   });
-  const genres = [...genreMap].map(([genre, count]) => ({ genre, count })).sort((a, b) => b.count - a.count || a.genre.localeCompare(b.genre, 'ru'));
   return {
     label: period === 'month' ? MONTHS[now.getMonth()]! : String(now.getFullYear()),
     done: finished.length,
     previous: finishedIn(titles, range(period, now, 1)).length,
     byCategory,
-    genres,
+    genres: countGenres(finished),
     finished
   };
 }

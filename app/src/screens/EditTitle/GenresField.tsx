@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { X } from '@phosphor-icons/react';
+import { genreKey, uniqueGenres } from '../../lib/query';
 import s from './EditTitle.module.css';
 import g from './GenresField.module.css';
 
@@ -8,8 +9,8 @@ export function GenresField({ value, onChange }: { value: string[]; onChange: (v
   const [draft, setDraft] = useState('');
 
   function commit() {
-    const name = draft.trim().toLowerCase();
-    if (name && !value.includes(name)) onChange([...value, name]);
+    const name = genreKey(draft);
+    if (name && !value.some((genre) => genreKey(genre) === name)) onChange([...value, name]);
     setDraft('');
   }
 
@@ -17,10 +18,10 @@ export function GenresField({ value, onChange }: { value: string[]; onChange: (v
     <div className={s.field}>
       <span className={s.label} id="genres-label">Жанры</span>
       <div className={g.list} role="group" aria-labelledby="genres-label">
-        {value.map((genre) => (
+        {uniqueGenres(value).map((genre) => (
           <span key={genre} className={g.chip}>
             {genre}
-            <button type="button" className={g.remove} aria-label={`Убрать жанр ${genre}`} onClick={() => onChange(value.filter((x) => x !== genre))}><X size={14} weight="bold" /></button>
+            <button type="button" className={g.remove} aria-label={`Убрать жанр ${genre}`} onClick={() => onChange(value.filter((x) => genreKey(x) !== genreKey(genre)))}><X size={14} weight="bold" /></button>
           </span>
         ))}
         {adding ? (

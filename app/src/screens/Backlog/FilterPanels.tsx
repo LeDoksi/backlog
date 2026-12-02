@@ -4,6 +4,7 @@ import { Switch } from '../../ui/Switch';
 import { useFilters, genreCounts, titleTab, type SortKey, type StatusFilter } from '../../data/filters';
 import { useTitles } from '../../data/titlesStore';
 import { STATUS_FILTER } from '../../data/labels';
+import { genreKey } from '../../lib/query';
 import s from './FilterPanels.module.css';
 
 export const SORT_LABEL: Record<SortKey, string> = { status: 'Актуальное', added: 'Добавлено', name: 'Название', year: 'Год' };
@@ -25,9 +26,10 @@ export function GenresPanel() {
       </div>
       {list.length === 0 ? <p className={s.empty}>На этой вкладке жанров пока нет.</p> : (
         <div role="group" aria-label="Жанры" className={s.chips}>
-          {list.map(({ genre, count }) => (
-            <Chip key={genre} selected={selected.includes(genre)} count={count} onClick={() => toggle(genre)} className={s.chip}>{genre}</Chip>
-          ))}
+          {list.map(({ genre, count }) => {
+            const key = genreKey(genre);
+            return <Chip key={key} selected={selected.includes(key)} count={count} onClick={() => toggle(key)} className={s.chip}>{genre}</Chip>;
+          })}
         </div>
       )}
     </>

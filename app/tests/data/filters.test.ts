@@ -57,6 +57,17 @@ describe('genreCounts', () => {
     const g = genreCounts(titles, 'all');
     for (let i = 1; i < g.length; i++) expect(g[i - 1]!.count).toBeGreaterThanOrEqual(g[i]!.count);
   });
+
+  it('counts and filters genre spellings regardless of case, once per title', () => {
+    const board = [
+      { ...titles[0]!, genres: ['Драма', 'драма'] },
+      { ...titles[1]!, genres: ['драма'] },
+      { ...titles[2]!, genres: ['Триллер'] }
+    ];
+    expect(genreCounts(board, 'all')).toEqual([{ genre: 'Драма', count: 2 }, { genre: 'Триллер', count: 1 }]);
+    expect(visibleTitles(board, { ...DEFAULT_FILTERS, genres: ['драма'] })).toHaveLength(2);
+    expect(visibleTitles(board, { ...DEFAULT_FILTERS, genres: ['Драма'] })).toHaveLength(2);
+  });
 });
 
 describe('waiting for the next season (spec 2.4)', () => {

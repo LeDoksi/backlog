@@ -22,6 +22,32 @@ export interface Filters {
   returning?: boolean;
 }
 
+export function genreKey(genre: string): string {
+  return typeof genre === 'string' ? genre.trim().toLowerCase() : '';
+}
+
+export function uniqueGenres(genres: string[]): string[] {
+  const labels = new Map<string, string>();
+  for (const genre of genres) {
+    const key = genreKey(genre);
+    if (key && !labels.has(key)) labels.set(key, genre.trim());
+  }
+  return [...labels.values()];
+}
+
+export function countGenres(titles: Pick<Title, 'genres'>[]): { genre: string; count: number }[] {
+  const counts = new Map<string, { genre: string; count: number }>();
+  for (const title of titles) {
+    for (const genre of uniqueGenres(title.genres ?? [])) {
+      const key = genreKey(genre);
+      const existing = counts.get(key);
+      if (existing) existing.count += 1;
+      else counts.set(key, { genre, count: 1 });
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.genre.localeCompare(b.genre, 'ru'));
+}
+
 function matchesFilters(title: Title, filters?: Filters | null): boolean {
   filters = filters || {};
   if (filters.category && filters.category !== 'all' && title.category !== filters.category) return false;
@@ -32,8 +58,8 @@ function matchesFilters(title: Title, filters?: Filters | null): boolean {
   // genre filter" — the state the app sits in on load and after every
   // category switch — so it must fall through, not match nothing.
   if (filters.genre && filters.genre !== 'all' && filters.genre.length) {
-    var wanted = filters.genre;
-    var hit = (wanted as string[]).some(function (genre) { return (title.genres || []).indexOf(genre) !== -1; });
+    const wanted = new Set(filters.genre.map(genreKey));
+    const hit = (title.genres || []).some((genre) => wanted.has(genreKey(genre)));
     if (!hit) return false;
   }
   // `returning` is the toolbar checkbox's long-standing state key (and the
