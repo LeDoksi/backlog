@@ -13,10 +13,10 @@ const film = (id: string, d: { id: number; title: string; original_title: string
   id, title: d.title, original_title: d.original_title, category: 'movie', status: 'queue', year: 2026, genres: [], synopsis: d.overview, cover: poster(d),
   source: 'tmdb-movie', source_id: String(d.id), created_at: '2026-01-01T00:00:00Z', ...extra });
 
-async function tmdb(page: Page) {
+async function tmdb(page: Page, fighter = FIGHTER) {
   await page.route(/api\.themoviedb\.org\/3\/movie\/(\d+)\?/, (r) => {
     const id = /movie\/(\d+)\?/.exec(r.request().url())![1];
-    const body = id === '1170608' ? DUNE : id === '1153576' ? FIGHTER : null;
+    const body = id === '1170608' ? DUNE : id === '1153576' ? fighter : null;
     return body ? r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: body }) : r.fulfill({ status: 404, body: '' });
   });
   await page.route(/image\.tmdb\.org/, (r) => r.fulfill({ status: 404, body: '' }));
@@ -53,4 +53,29 @@ test('the badge comes off when the film is out, with a note that opens it', asyn
   await page.getByRole('button', { name: 'Открыть' }).click();
   await expect(page.getByText('Сейчас в кино')).toBeVisible();
   await expect(page.getByText('Ещё не вышло')).toHaveCount(0);
+});
+
+test('a long release title wraps beside the action on a narrow phone', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'narrow phone layout');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.clock.setFixedTime(new Date('2026-10-21T12:00:00'));
+  await page.addInitScript((board) => { localStorage.setItem(`bl2:releases-seen:${board}`, '2026-10-10'); }, PERSONAL);
+  const title = 'Очень длинное название фильма ' + 'Длинноеслово'.repeat(5);
+  const fighter = { ...FIGHTER, title };
+  await installStub(page, { signedIn: true, hasProfile: true, titles: [
+    film('fighter', fighter, { status: 'unreleased', release_date: '2026-10-25' })
+  ] });
+  await tmdb(page, fighter);
+  await page.goto('./');
+  const message = page.getByRole('button', { name: `Вышло в кино: ${title}` });
+  const action = page.getByRole('button', { name: 'Открыть' });
+  await expect(message).toBeVisible();
+  const box = (await message.boundingBox())!;
+  expect(await message.evaluate((button) => button.scrollWidth)).toBeLessThanOrEqual(box.width + 1);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  const button = (await action.boundingBox())!;
+  expect(button.x).toBeGreaterThanOrEqual(box.x + box.width - 1);
+  expect(button.x + button.width).toBeLessThanOrEqual(320);
+  await action.click();
+  await expect(page.getByRole('dialog', { name: title })).toBeVisible();
 });

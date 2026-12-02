@@ -69,6 +69,22 @@ test('one title matched with two friends is one card; it opens my own card of th
   await expect(page.getByRole('dialog', { name: first.title })).toBeVisible();
 });
 
+test('a long match title stays inside the card on a narrow phone', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'narrow phone layout');
+  await page.setViewportSize({ width: 320, height: 640 });
+  const title = 'Очень длинное название ' + 'Длинноеслово'.repeat(5);
+  await installStub(page, { signedIn: true, hasProfile: true, friends: [vadim], matches: [{ ...match, title }] });
+  await page.goto('./');
+  await nav(page).getByRole('button', { name: /Друзья/ }).click();
+  await page.getByRole('radio', { name: 'Совпадения 1' }).click();
+  const card = page.getByRole('button', { name: `«${title}»: Вадим хочет` });
+  await expect(card).toBeVisible();
+  const box = (await card.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  expect(await card.evaluate((button) => button.scrollWidth)).toBeLessThanOrEqual(box.width + 1);
+});
+
 test('wide desktop: a friends column beside the board, «Все» goes to Friends', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the column is for wide screens');
   const feedRow = { actor_id: vadim.id, actor_name: 'Вадим', kind: 'completed', title_id: 'x', workspace_id: 'w', title: 'Драйв', category: 'movie', cover: null, count: 1, covers: null, at: new Date().toISOString(), on_shared_board: false };
